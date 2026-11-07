@@ -1,6 +1,9 @@
-FROM node
+FROM node:20
 
 WORKDIR /app
+
+# Ensure build tools exist for node-pty native compilation on ARM64 / x86_64
+RUN apt-get update && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
 

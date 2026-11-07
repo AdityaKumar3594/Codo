@@ -1,0 +1,8 @@
+{$API_DOMAIN} {
+    reverse_proxy gateway:8000
+}
+
+{$TERM_DOMAIN} {
+    reverse_proxy terminal:8005
+}
+

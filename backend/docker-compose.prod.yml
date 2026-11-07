@@ -1,0 +1,142 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --maxmemory 100mb --maxmemory-policy allkeys-lru
+
+  auth:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redis
+    environment:
+      PORT: 8001
+      NODE_ENV: production
+      MONGO_URI: ${MONGO_URI}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+    volumes:
+      - ./services/auth/serviceAccountkey.json:/app/services/auth/serviceAccountkey.json:ro
+
+  project:
+    build:
+      context: .
+      dockerfile: services/project/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redis
+    environment:
+      PORT: 8002
+      MONGO_URI: ${MONGO_URI}
+      REDIS_URL: redis://redis:6379
+
+  file:
+    build:
+      context: .
+      dockerfile: services/file/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redis
+    environment:
+      PORT: 8003
+      MONGO_URI: ${MONGO_URI}
+      REDIS_URL: redis://redis:6379
+
+  ai:
+    build:
+      context: .
+      dockerfile: services/ai/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redis
+      - file
+      - auth
+    environment:
+      PORT: 8004
+      MONGO_URI: ${MONGO_URI}
+      REDIS_URL: redis://redis:6379
+      FILE_SERVICE_URL: http://file:8003
+      AUTH_SERVICE_URL: http://auth:8001
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+
+  terminal:
+    build:
+      context: .
+      dockerfile: services/terminal/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redis
+      - file
+    environment:
+      PORT: 8005
+      MONGO_URI: ${MONGO_URI}
+      REDIS_URL: redis://redis:6379
+      FILE_SERVICE_URL: http://file:8003
+
+  payment:
+    build:
+      context: .
+      dockerfile: services/payment/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redis
+      - auth
+    environment:
+      PORT: 8006
+      MONGO_URI: ${MONGO_URI}
+      REDIS_URL: redis://redis:6379
+      AUTH_SERVICE_URL: http://auth:8001
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - redis
+      - auth
+      - project
+      - file
+      - ai
+      - terminal
+      - payment
+    environment:
+      PORT: 8000
+      NODE_ENV: production
+      FRONTEND_URL: ${FRONTEND_URL}
+      AUTH_SERVICE_URL: http://auth:8001
+      PROJECT_SERVICE_URL: http://project:8002
+      FILE_SERVICE_URL: http://file:8003
+      AI_SERVICE_URL: http://ai:8004
+      TERMINAL_SERVICE_URL: http://terminal:8005
+      PAYMENT_SERVICE_URL: http://payment:8006
+      REDIS_URL: redis://redis:6379
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN}
+      TERM_DOMAIN: ${TERM_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - gateway
+      - terminal
+
+volumes:
+  caddy_data:
+  caddy_config:
+

@@ -18,8 +18,26 @@ const port = process.env.PORT || 8000;
 
 const app = express();
 
+// Trust reverse proxy (Caddy / Nginx / Cloudflare) so secure cookies & headers are preserved
+app.set("trust proxy", 1);
+
+const allowedOrigins = process.env.FRONTEND_URL
+    ? process.env.FRONTEND_URL.split(",").map(url => url.trim().replace(/\/$/, ""))
+    : ["http://localhost:5173"];
+
 app.use(cors({
-    origin: process.env.FRONTEND_URL,
+    origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        const cleanOrigin = origin.replace(/\/$/, "");
+        if (
+            allowedOrigins.includes(cleanOrigin) ||
+            cleanOrigin.endsWith(".vercel.app") ||
+            process.env.NODE_ENV !== "production"
+        ) {
+            return callback(null, true);
+        }
+        return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
 }));
 
