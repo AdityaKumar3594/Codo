@@ -1,0 +1,13 @@
+$dirs = @(
+  "backend\gateway",
+  "backend\services\auth",
+  "backend\services\project",
+  "backend\services\file",
+  "backend\services\ai",
+  "backend\services\terminal",
+  "backend\services\payment",
+  "frontend"
+)
+foreach ($d in $dirs) {
+  Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd 'd:\Project\Codo\$d'; npm run dev"
+}
